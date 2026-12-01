@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101812">
+  <title>Aventureros del bosque — Juego multijugador</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f1f5e9;
+      background: #101812;
+      font-synthesis: none;
+      --panel: rgba(26, 39, 29, .92);
+      --line: rgba(196, 218, 172, .13);
+      --muted: #a6b69f;
+      --lime: #c4f078;
+      --gold: #f6cf73;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 12% 0%, rgba(80, 121, 55, .25), transparent 38rem),
+        radial-gradient(ellipse at 94% 85%, rgba(34, 91, 67, .18), transparent 32rem),
+        #101812;
+    }
+
+    button, input { font: inherit; }
+    button { color: inherit; }
+    .app { width: min(1320px, 100%); margin: 0 auto; padding: 28px clamp(14px, 3vw, 36px) 36px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 24px; }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .brand-mark {
+      display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid #77964d;
+      border-radius: 15px; background: linear-gradient(145deg, #324c2d, #1d3024); font-size: 24px;
+      box-shadow: 0 7px 24px #0005, inset 0 1px #ffffff20;
+    }
+    .eyebrow { margin: 0 0 3px; color: var(--lime); font-size: 10px; font-weight: 800; letter-spacing: .19em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(20px, 3vw, 28px); letter-spacing: -.04em; }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .name-input, .chat-input {
+      min-width: 0; padding: 11px 13px; color: #f1f5e9; border: 1px solid var(--line); border-radius: 11px;
+      outline: none; background: #17231b; transition: border-color .2s, box-shadow .2s;
+    }
+    .name-input { width: 150px; }
+    .name-input:focus, .chat-input:focus { border-color: #9dc85e; box-shadow: 0 0 0 3px #a5ce5630; }
+    .connect-button, .send-button {
+      border: 0; border-radius: 11px; background: linear-gradient(135deg, #c0ed72, #87bd4e);
+      color: #182515; font-weight: 800; cursor: pointer; transition: transform .18s, filter .18s;
+    }
+    .connect-button { padding: 12px 17px; }
+    .connect-button:hover, .send-button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .connect-button:active, .send-button:active { transform: translateY(0); }
+    .connection { display: flex; align-items: center; gap: 8px; min-width: 105px; color: var(--muted); font-size: 12px; }
+    .connection-dot { width: 8px; height: 8px; border-radius: 50%; background: #758174; box-shadow: 0 0 0 4px #75817420; }
+    .connection[data-state="connected"] { color: #c9ef9a; }
+    .connection[data-state="connected"] .connection-dot { background: #a8e269; box-shadow: 0 0 12px #a8e269; }
+    .connection[data-state="error"] { color: #ff9a8b; }
+    .connection[data-state="error"] .connection-dot { background: #ff786b; }
+
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }
+    .game-panel, .card {
+      overflow: hidden; border: 1px solid var(--line); border-radius: 17px;
+      background: var(--panel); box-shadow: 0 18px 48px #0003, inset 0 1px #ffffff08;
+    }
+    .game-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 19px; }
+    .game-heading h2 { margin: 0; font-size: 14px; font-weight: 750; }
+    .game-heading p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+    .world-tag { padding: 6px 9px; color: #d3e8b3; border: 1px solid #c4f0782c; border-radius: 999px; background: #c4f0780e; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .canvas-wrap { padding: 0 12px 12px; }
+    .canvas-stage { position: relative; }
+    canvas {
+      display: block; width: 100%; height: auto; border: 1px solid #8da96955; border-radius: 10px;
+      background: #29432d;
+    }
+    .canvas-overlay {
+      position: absolute; inset: 0 0 0; display: grid; place-items: center; padding: 20px;
+      border-radius: 10px; background: linear-gradient(180deg, #10201818, #10201855);
+      text-align: center; pointer-events: none;
+    }
+    .canvas-overlay[hidden] { display: none; }
+    .overlay-card {
+      width: min(390px, 100%); padding: 24px 22px; border: 1px solid #d5efb43d;
+      border-radius: 16px; background: #14251beF; box-shadow: 0 15px 44px #0710089c, inset 0 1px #ffffff18;
+    }
+    .overlay-icon { margin-bottom: 8px; color: var(--lime); font-size: 24px; }
+    .canvas-overlay h3 { margin: 0 0 8px; color: #f1f5e9; font-size: clamp(18px, 2.8vw, 24px); line-height: 1.25; letter-spacing: -.025em; }
+    .canvas-overlay p { margin: 0; color: #b7c8ad; font-size: 12px; line-height: 1.6; }
+    .game-footer { display: flex; justify-content: space-between; gap: 12px; padding: 0 18px 15px; color: var(--muted); font-size: 11px; }
+    .key { display: inline-block; padding: 2px 6px; border: 1px solid #ffffff20; border-radius: 5px; background: #ffffff0a; color: #e9f2df; font-size: 10px; }
+    aside { display: grid; gap: 14px; }
+    .card { padding: 17px; }
+    .card-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .card-title h2 { margin: 0; font-size: 13px; letter-spacing: .01em; }
+    .count-badge { min-width: 24px; padding: 4px 7px; border-radius: 999px; background: #ffffff0c; color: #d8e6ce; text-align: center; font-size: 10px; }
+    .quest-card { position: relative; overflow: hidden; border-color: #d6ad5540; background: linear-gradient(135deg, #453b25, #262f23 70%); }
+    .quest-card:after { position: absolute; top: -30px; right: -14px; content: "✦"; color: #f6cf7330; font-size: 110px; transform: rotate(12deg); pointer-events: none; }
+    .quest-kicker { margin: 0 0 7px; color: var(--gold); font-size: 10px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    .quest-card h2 { position: relative; z-index: 1; margin: 0; font-size: 17px; }
+    .quest-description { position: relative; z-index: 1; margin: 7px 0 15px; color: #c2c7af; font-size: 11px; line-height: 1.6; }
+    .progress-head { display: flex; justify-content: space-between; margin-bottom: 6px; color: #d8dfc9; font-size: 10px; }
+    .progress-track { height: 7px; overflow: hidden; border-radius: 999px; background: #10170e99; }
+    .progress-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #e5b951, #fae89d); transition: width .3s ease; }
+    .record-list { display: grid; gap: 8px; max-height: 190px; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
+    .record-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 9px; border: 1px solid #ffffff0a; border-radius: 9px; background: #ffffff05; }
+    .record-rank { width: 20px; color: var(--gold); font-size: 11px; font-weight: 850; text-align: center; }
+    .record-time { flex: 1; color: #e5eddc; font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 750; }
+    .record-date { color: var(--muted); font-size: 9px; }
+    .empty-records { padding: 8px 0 2px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .run-timer { display: flex; justify-content: space-between; align-items: center; margin: 0 0 13px; padding: 9px 10px; border: 1px solid #ffffff12; border-radius: 9px; background: #121b13aa; color: #c9d5bd; font-size: 10px; }
+    .run-timer strong { color: #fff0b1; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .restart-button { display: none; width: 100%; margin-top: 11px; padding: 9px 12px; border: 1px solid #e8ca7066; border-radius: 9px; background: #f6cf7318; color: #ffe69c; font-size: 11px; font-weight: 750; cursor: pointer; }
+    .restart-button.visible { display: block; }
+    .chat-card { display: flex; flex-direction: column; min-height: 238px; }
+    .chat-log { display: flex; flex: 1; flex-direction: column; gap: 9px; min-height: 110px; max-height: 210px; overflow-y: auto; padding: 2px 2px 10px; }
+    .chat-empty { margin: auto 0; color: #849181; font-size: 11px; text-align: center; }
+    .chat-message { color: #dce5d5; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+    .chat-message strong { margin-right: 5px; color: var(--lime); }
+    .chat-message time { margin-right: 6px; color: #758472; font-size: 9px; }
+    .chat-form { display: flex; gap: 7px; margin-top: 9px; }
+    .chat-input { flex: 1; width: 100%; padding: 9px 10px; font-size: 11px; }
+    .send-button { padding: 0 12px; font-size: 11px; }
+    .notice { position: fixed; z-index: 5; right: 22px; bottom: 20px; padding: 11px 16px; border: 1px solid #e8ca7066; border-radius: 11px; background: #302d1f; color: #ffe69c; box-shadow: 0 10px 30px #0007; font-size: 12px; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none; }
+    .notice.visible { opacity: 1; transform: translateY(0); }
+    .touch { display: none; grid-template-columns: repeat(3, 46px); gap: 5px; justify-content: center; margin: 14px auto 0; }
+    .touch button { width: 46px; height: 42px; padding: 0; border: 1px solid #9db97d44; border-radius: 10px; background: #25372a; color: #e9f3dc; touch-action: none; }
+    .touch button:active { background: #48683a; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: minmax(0, 1fr) 275px; gap: 12px; }
+      .app { padding-top: 19px; }
+    }
+    @media (max-width: 700px) {
+      .topbar { align-items: flex-start; flex-direction: column; margin-bottom: 16px; }
+      .top-actions { display: grid; grid-template-columns: minmax(90px, 1fr) auto; width: 100%; }
+      .name-input { width: 100%; }
+      .connection { grid-column: 1 / -1; min-height: 19px; }
+      .layout { grid-template-columns: 1fr; }
+      aside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quest-card, .chat-card { grid-column: 1 / -1; }
+      .touch { display: grid; }
+      .game-footer { flex-wrap: wrap; }
+    }
+    @media (max-width: 420px) {
+      .app { padding-right: 10px; padding-left: 10px; }
+      .brand-mark { width: 42px; height: 42px; }
+      aside { grid-template-columns: 1fr; }
+      .quest-card, .chat-card { grid-column: auto; }
+      .world-tag { font-size: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">⚔</div>
+        <div><p class="eyebrow">Aventura cooperativa · WebSocket</p><h1>Aventureros del bosque</h1></div>
+      </div>
+      <div class="top-actions">
+        <input id="name" class="name-input" maxlength="18" placeholder="Tu nombre" value="Aventurero" aria-label="Tu nombre">
+        <button id="connect" class="connect-button" type="button">Entrar al mundo</button>
+        <div id="connection" class="connection" data-state="disconnected" role="status" aria-live="polite">
+          <span class="connection-dot"></span><span id="status">Desconectado</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="game-panel" aria-label="Zona de juego">
+        <div class="game-heading">
+          <div><h2>EL BOSQUE ESMERALDA</h2><p>Un mundo compartido, una misión para todos.</p></div>
+          <span class="world-tag">✦ EXPLORACIÓN</span>
+        </div>
+        <div class="canvas-wrap">
+          <div class="canvas-stage">
+            <canvas id="game" width="768" height="544" aria-label="Mapa del bosque multijugador"></canvas>
+            <div id="canvas-overlay" class="canvas-overlay">
+              <div class="overlay-card">
+                <div class="overlay-icon" aria-hidden="true">✦</div>
+                <h3 id="overlay-title">El bosque te espera</h3>
+                <p id="overlay-description">Pulsa «Entrar al mundo» para empezar tu partida y explorar el mapa.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="game-footer">
+          <span>Moverse <kbd class="key">W</kbd> <kbd class="key">A</kbd> <kbd class="key">S</kbd> <kbd class="key">D</kbd> o flechas · Dash <kbd class="key">Espacio</kbd> (3 s)</span>
+          <span>El servidor valida cada movimiento</span>
+        </div>
+      </section>
+
+      <aside>
+        <section class="card quest-card">
+          <p class="quest-kicker">✧ Misión cooperativa</p>
+          <h2>Las reliquias perdidas</h2>
+          <p class="quest-description">Reúne tus ocho reliquias y bate tu mejor tiempo. Cada partida cuenta para tu récord personal.</p>
+          <div class="run-timer"><span id="run-label">Tiempo de partida</span><strong id="run-timer">00:00.0</strong></div>
+          <div class="progress-head"><span>Tus reliquias</span><strong id="relic-progress">0 / 8</strong></div>
+          <div class="progress-track" role="progressbar" aria-label="Reliquias reunidas" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+          <button id="restart" class="restart-button" type="button">Jugar otra partida</button>
+        </section>
+
+        <section class="card">
+          <div class="card-title"><h2>🏆 Mis mejores tiempos</h2><span id="record-count" class="count-badge">0</span></div>
+          <ol id="records" class="record-list" aria-live="polite"></ol>
+          <p id="empty-records" class="empty-records">Completa tu primera partida para guardar un récord personal.</p>
+        </section>
+
+        <section class="card chat-card">
+          <div class="card-title"><h2>💬 Chat del bosque</h2><span class="count-badge">EN VIVO</span></div>
+          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Mensajes del chat">
+            <p id="chat-empty" class="chat-empty">Conecta para hablar con el grupo.</p>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" class="chat-input" maxlength="240" placeholder="Escribe un mensaje…" aria-label="Mensaje">
+            <button id="send" class="send-button" type="submit">Enviar</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  </main>
+
+  <div class="touch" aria-label="Controles táctiles">
+    <span></span><button type="button" data-dir="up" aria-label="Arriba">▲</button><span></span>
+    <button type="button" data-dir="left" aria-label="Izquierda">◀</button>
+    <button type="button" data-dir="down" aria-label="Abajo">▼</button>
+    <button type="button" data-dir="right" aria-label="Derecha">▶</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const TILE = 32;
+    const TOTAL_RELICS = 8;
+    let socket = null;
+    let myId = null;
+    let world = [];
+    let players = [];
+    let relics = null;
+    let pressed = new Set();
+    let lastMove = 0;
+    let lastDashAt = -Infinity;
+    let lastChatSent = 0;
+    let runTimeMs = 0;
+    let runTimeReceivedAt = 0;
+    let runFinished = false;
+    let personalRecords = [];
+    let intentionalDisconnect = false;
+    let noticeTimeout;
+
+    const status = document.getElementById('status');
+    const connection = document.getElementById('connection');
+    const connectButton = document.getElementById('connect');
+    const chatInput = document.getElementById('chat-input');
+
+    function setConnection(state, text) {
+      connection.dataset.state = state;
+      status.textContent = text;
+    }
+
+    function send(data) {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify(data));
+        return true;
+      }
+      return false;
+    }
+
+    function playerPosition(player, time) {
+      const progress = player.moveDuration === 0
+        ? 1
+        : Math.min(1, (time - player.moveStartedAt) / player.moveDuration);
+      const eased = progress * progress * (3 - 2 * progress);
+      return {
+        x: player.moveFromX + (player.x - player.moveFromX) * eased,
+        y: player.moveFromY + (player.y - player.moveFromY) * eased
+      };
+    }
+
+    function updatePlayers(nextPlayers) {
+      const now = performance.now();
+      const previousPlayers = new Map(players.map(player => [player.id, player]));
+      players = nextPlayers.map(player => {
+        const previous = previousPlayers.get(player.id);
+        if (!previous) {
+          return {
+            ...player,
+            moveFromX: player.x,
+            moveFromY: player.y,
+            moveStartedAt: now,
+            moveDuration: 0
+          };
+        }
+
+        const distance = Math.hypot(player.x - previous.x, player.y - previous.y);
+        if (distance < .001) {
+          return {
+            ...player,
+            moveFromX: previous.moveFromX,
+            moveFromY: previous.moveFromY,
+            moveStartedAt: previous.moveStartedAt,
+            moveDuration: previous.moveDuration
+          };
+        }
+
+        const currentPosition = playerPosition(previous, now);
+        return {
+          ...player,
+          moveFromX: currentPosition.x,
+          moveFromY: currentPosition.y,
+          moveStartedAt: now,
+          moveDuration: distance > .35 ? 230 : 90
+        };
+      });
+    }
+
+    function connect() {
+      if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+        intentionalDisconnect = true;
+        socket.close();
+        return;
+      }
+      const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+      const host = location.hostname || 'localhost';
+      const connectionSocket = new WebSocket(`${scheme}://${host}:8765`);
+      let opened = false;
+      intentionalDisconnect = false;
+      socket = connectionSocket;
+      setConnection('connecting', 'Conectando…');
+      connectButton.textContent = 'Cancelar';
+      connectionSocket.onopen = () => {
+        if (socket !== connectionSocket) return;
+        opened = true;
+        setConnection('connected', 'Conectado');
+        connectButton.textContent = 'Salir del mundo';
+        send({ type: 'name', name: document.getElementById('name').value });
+      };
+      connectionSocket.onclose = () => {
+        if (socket !== connectionSocket) return;
+        socket = null;
+        myId = null;
+        players = [];
+        relics = null;
+        world = [];
+        runFinished = false;
+        runTimeMs = 0;
+        runTimeReceivedAt = 0;
+        updateProgress();
+        setConnection(opened || intentionalDisconnect ? 'disconnected' : 'error', opened || intentionalDisconnect ? 'Desconectado' : 'Servidor no disponible');
+        connectButton.textContent = 'Entrar al mundo';
+        document.getElementById('run-label').textContent = 'Tiempo de partida';
+        document.getElementById('restart').classList.remove('visible');
+        document.getElementById('canvas-overlay').hidden = false;
+        document.getElementById('overlay-title').textContent = 'El bosque te espera';
+        document.getElementById('overlay-description').textContent = opened || intentionalDisconnect
+          ? 'Pulsa «Entrar al mundo» para empezar una nueva partida.'
+          : 'Inicia el servidor con «py servidor.py» y abre http://localhost:8000.';
+        if (!opened && !intentionalDisconnect) {
+          showNotice('No hay servidor activo. Ejecuta «py servidor.py» desde la carpeta del juego.');
+        }
+        intentionalDisconnect = false;
+      };
+      connectionSocket.onerror = () => {
+        if (socket !== connectionSocket) return;
+        setConnection('error', 'Error de conexión');
+      };
+      connectionSocket.onmessage = event => {
+        if (socket !== connectionSocket) return;
+        let message;
+        try {
+          message = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        if (message.type === 'welcome') {
+          myId = message.id;
+          lastDashAt = -Infinity;
+          world = message.map;
+          relics = message.relics || [];
+          document.getElementById('canvas-overlay').hidden = true;
+          updateProgress();
+        } else if (message.type === 'state') {
+          updatePlayers(message.players || []);
+          relics = message.relics || [];
+          const myPlayer = players.find(player => player.id === myId);
+          if (myPlayer) {
+            runTimeMs = myPlayer.time_ms || 0;
+            runTimeReceivedAt = performance.now();
+            if (myPlayer.finished && !runFinished) {
+              runFinished = true;
+              savePersonalRecord(runTimeMs);
+              document.getElementById('run-label').textContent = '¡Partida completada!';
+              document.getElementById('restart').classList.add('visible');
+              showNotice(`¡Partida completada en ${formatTime(runTimeMs)}!`);
+            } else if (!myPlayer.finished && runFinished) {
+              runFinished = false;
+              document.getElementById('run-label').textContent = 'Tiempo de partida';
+              document.getElementById('restart').classList.remove('visible');
+            }
+          }
+          updateProgress();
+        } else if (message.type === 'chat_error') {
+          showNotice(message.message || 'No se pudo enviar el mensaje.');
+        } else if (message.type === 'chat') {
+          addChatMessage(message.message);
+        }
+      };
+    }
+
+    connectButton.addEventListener('click', connect);
+    document.getElementById('restart').addEventListener('click', () => {
+      if (send({ type: 'restart' })) {
+        lastDashAt = -Infinity;
+        document.getElementById('restart').classList.remove('visible');
+        document.getElementById('run-label').textContent = 'Nueva partida';
+      } else {
+        showNotice('Conéctate al mundo para iniciar una partida.');
+      }
+    });
+    document.getElementById('name').addEventListener('change', event => {
+      send({ type: 'name', name: event.target.value });
+      loadPersonalRecords();
+    });
+
+    function recordsKey() {
+      const name = document.getElementById('name').value.trim().toLocaleLowerCase() || 'aventurero';
+      return `aventureros-best-times:${encodeURIComponent(name)}`;
+    }
+
+    function loadPersonalRecords() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(recordsKey()) || '[]');
+        personalRecords = Array.isArray(saved)
+          ? saved.filter(record => Number.isFinite(record.timeMs) && typeof record.date === 'string').slice(0, 5)
+          : [];
+      } catch {
+        personalRecords = [];
+        showNotice('No se pudieron leer los récords guardados en este navegador.');
+      }
+      renderPersonalRecords();
+    }
+
+    function renderPersonalRecords() {
+      const list = document.getElementById('records');
+      list.replaceChildren();
+      document.getElementById('record-count').textContent = personalRecords.length;
+      document.getElementById('empty-records').hidden = personalRecords.length > 0;
+      personalRecords.forEach((record, index) => {
+        const row = document.createElement('li');
+        row.className = 'record-row';
+        const rank = document.createElement('span');
+        rank.className = 'record-rank';
+        rank.textContent = `${index + 1}.`;
+        const time = document.createElement('span');
+        time.className = 'record-time';
+        time.textContent = formatTime(record.timeMs);
+        const date = document.createElement('time');
+        date.className = 'record-date';
+        date.dateTime = record.date;
+        date.textContent = new Date(record.date).toLocaleDateString();
+        row.append(rank, time, date);
+        list.append(row);
+      });
+    }
+
+    function savePersonalRecord(timeMs) {
+      const record = { timeMs, date: new Date().toISOString() };
+      personalRecords = [...personalRecords, record]
+        .sort((a, b) => a.timeMs - b.timeMs)
+        .slice(0, 5);
+      try {
+        localStorage.setItem(recordsKey(), JSON.stringify(personalRecords));
+      } catch {
+        showNotice('Partida completada, pero el navegador no pudo guardar el récord.');
+      }
+      renderPersonalRecords();
+    }
+
+    function formatTime(milliseconds) {
+      const tenths = Math.floor(milliseconds / 100) % 10;
+      const seconds = Math.floor(milliseconds / 1000);
+      const minutes = Math.floor(seconds / 60);
+      return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}.${tenths}`;
+    }
+
+    function updateProgress() {
+      const found = relics === null ? 0 : TOTAL_RELICS - relics.length;
+      document.getElementById('relic-progress').textContent = `${found} / ${TOTAL_RELICS}`;
+      document.getElementById('progress-fill').style.width = `${found / TOTAL_RELICS * 100}%`;
+      document.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', found);
+    }
+
+    function addChatMessage(message) {
+      if (!message || typeof message.text !== 'string') return;
+      const log = document.getElementById('chat-log');
+      document.getElementById('chat-empty').hidden = true;
+      const row = document.createElement('div');
+      row.className = 'chat-message';
+      const time = document.createElement('time');
+      time.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const name = document.createElement('strong');
+      name.textContent = message.name || 'Aventurero';
+      name.style.color = message.color || '';
+      const text = document.createElement('span');
+      text.textContent = message.text;
+      row.append(time, name, text);
+      log.append(row);
+      while (log.children.length > 51) log.removeChild(log.children[1]);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    document.getElementById('chat-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        showNotice('Conéctate al mundo antes de enviar mensajes.');
+        return;
+      }
+      const now = performance.now();
+      if (now - lastChatSent < 650) {
+        showNotice('Espera un instante antes de enviar otro mensaje.');
+        return;
+      }
+      if (send({ type: 'chat', text })) {
+        lastChatSent = now;
+        chatInput.value = '';
+      }
+      chatInput.focus();
+    });
+
+    function showNotice(text) {
+      const notice = document.getElementById('notice');
+      notice.textContent = text;
+      notice.classList.add('visible');
+      clearTimeout(noticeTimeout);
+      noticeTimeout = setTimeout(() => notice.classList.remove('visible'), 1800);
+    }
+
+    function tile(x, y, type, time) {
+      const px = x * TILE, py = y * TILE;
+      const shade = (x * 17 + y * 29) % 7;
+      ctx.fillStyle = shade < 2 ? '#527d3e' : '#5a8746';
+      ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = '#739b52';
+      ctx.fillRect(px + 4 + (shade % 3) * 5, py + 8, 3, 3);
+      ctx.fillRect(px + 22 - (shade % 3) * 3, py + 24, 2, 2);
+      if (type === '~') {
+        ctx.fillStyle = '#387da1';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.fillStyle = '#6bb6c6';
+        ctx.fillRect(px + 5, py + 9 + Math.sin(time / 420 + x) * 2, 15, 2);
+        ctx.fillRect(px + 13, py + 22, 12, 2);
+      } else if (type === '#') {
+        ctx.fillStyle = '#817968';
+        ctx.fillRect(px + 1, py + 1, 30, 30);
+        ctx.fillStyle = '#afa18a';
+        ctx.fillRect(px + 3, py + 3, 26, 6);
+        ctx.fillStyle = '#6b655c';
+        ctx.fillRect(px + 4, py + 17, 24, 2);
+      } else if (type === 'T') {
+        ctx.fillStyle = '#513c29';
+        ctx.fillRect(px + 13, py + 17, 7, 13);
+        ctx.fillStyle = '#224d2f';
+        ctx.beginPath();
+        ctx.arc(px + 16, py + 13, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#367a42';
+        ctx.beginPath();
+        ctx.arc(px + 12, py + 9, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawRelic(relic, time) {
+      const x = relic.x * TILE, y = relic.y * TILE + Math.sin(time / 260 + Number(relic.id)) * 3;
+      ctx.save();
+      ctx.shadowColor = '#72f58c';
+      ctx.shadowBlur = 12;
+      const gradient = ctx.createLinearGradient(x - 7, y, x + 7, y);
+      gradient.addColorStop(0, '#25a94d');
+      gradient.addColorStop(.48, '#8bff9a');
+      gradient.addColorStop(1, '#16833d');
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 12);
+      ctx.lineTo(x + 6, y - 6);
+      ctx.lineTo(x + 6, y + 6);
+      ctx.lineTo(x, y + 12);
+      ctx.lineTo(x - 6, y + 6);
+      ctx.lineTo(x - 6, y - 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#d8ffce99';
+      ctx.beginPath();
+      ctx.moveTo(x - 3, y - 6);
+      ctx.lineTo(x, y - 9);
+      ctx.lineTo(x, y + 7);
+      ctx.lineTo(x - 3, y + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function character(player, time) {
+      const x = player.x * TILE, y = player.y * TILE, bob = Math.sin(time / 180) * 1.5;
+      ctx.fillStyle = '#20352488';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 10, 12, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = player.color;
+      ctx.fillRect(x - 9, y - 8 + bob, 18, 19);
+      ctx.fillStyle = '#f2c99c';
+      ctx.fillRect(x - 7, y - 15 + bob, 14, 12);
+      ctx.fillStyle = '#314a32';
+      ctx.beginPath();
+      ctx.moveTo(x - 11, y - 13 + bob);
+      ctx.lineTo(x, y - 25 + bob);
+      ctx.lineTo(x + 11, y - 13 + bob);
+      ctx.fill();
+      ctx.fillStyle = '#23231e';
+      if (player.direction !== 'up') {
+        ctx.fillRect(x - 4, y - 9 + bob, 2, 2);
+        ctx.fillRect(x + 3, y - 9 + bob, 2, 2);
+      }
+      ctx.fillStyle = '#263c2d';
+      ctx.fillRect(x - 8, y + 10 + bob, 6, 5);
+      ctx.fillRect(x + 2, y + 10 + bob, 6, 5);
+    }
+
+    function drawPlayerLabels(visiblePlayers) {
+      ctx.font = 'bold 12px system-ui';
+      ctx.textAlign = 'center';
+      const placed = [];
+      visiblePlayers.forEach(player => {
+        const label = player.name + (player.id === myId ? ' ★' : '');
+        const width = ctx.measureText(label).width + 14;
+        const left = Math.max(2, Math.min(canvas.width - width - 2, player.x * TILE - width / 2));
+        const baseTop = player.y * TILE - 43;
+        const tried = new Set();
+        let top = Math.max(2, Math.min(canvas.height - 20, baseTop));
+        for (let distance = 0; distance < canvas.height; distance += 19) {
+          const candidates = distance === 0 ? [baseTop] : [baseTop - distance, baseTop + distance];
+          const available = candidates.map(candidate => Math.max(2, Math.min(canvas.height - 20, candidate)))
+            .filter(candidate => !tried.has(candidate));
+          for (const candidate of available) {
+            tried.add(candidate);
+            const overlaps = placed.some(labelBox =>
+              left < labelBox.right && left + width > labelBox.left
+              && candidate < labelBox.bottom && candidate + 18 > labelBox.top
+            );
+            if (!overlaps) {
+              top = candidate;
+              distance = canvas.height;
+              break;
+            }
+          }
+        }
+        placed.push({ left, right: left + width, top, bottom: top + 18 });
+        ctx.fillStyle = '#102018ed';
+        ctx.fillRect(left, top, width, 18);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, left + width / 2, top + 13);
+      });
+    }
+
+    function render(time) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      world.forEach((row, y) => [...row].forEach((cell, x) => tile(x, y, cell, time)));
+      (relics || []).forEach(relic => drawRelic(relic, time));
+      const visiblePlayers = players
+        .map(player => ({ ...player, ...playerPosition(player, time) }))
+        .sort((a, b) => a.y - b.y);
+      visiblePlayers.forEach(player => character(player, time));
+      drawPlayerLabels(visiblePlayers);
+      if (!world.length) {
+        document.getElementById('run-timer').textContent = '00:00.0';
+      } else {
+        const visibleTime = runTimeMs + (runFinished ? 0 : Math.max(0, performance.now() - runTimeReceivedAt));
+        document.getElementById('run-timer').textContent = formatTime(visibleTime);
+      }
+      if (socket && socket.readyState === WebSocket.OPEN && time - lastMove > 75) {
+        const keys = [
+          ['up', ['arrowup', 'w']], ['down', ['arrowdown', 's']],
+          ['left', ['arrowleft', 'a']], ['right', ['arrowright', 'd']]
+        ];
+        for (const [direction, aliases] of keys) {
+          if (aliases.some(key => pressed.has(key))) {
+            send({ type: 'move', direction });
+            lastMove = time;
+            break;
+          }
+        }
+      }
+      requestAnimationFrame(render);
+    }
+
+    window.addEventListener('keydown', event => {
+      const key = event.key.toLowerCase();
+      const isTyping = document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA';
+      if (isTyping) return;
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
+      if (key === ' ' && !pressed.has(key) && socket && socket.readyState === WebSocket.OPEN) {
+        const now = performance.now();
+        if (now - lastDashAt >= 3000 && send({ type: 'dash' })) lastDashAt = now;
+      }
+      pressed.add(key);
+    });
+    document.getElementById('name').addEventListener('input', loadPersonalRecords);
+    window.addEventListener('keyup', event => pressed.delete(event.key.toLowerCase()));
+    window.addEventListener('blur', () => pressed.clear());
+    document.querySelectorAll('[data-dir]').forEach(button => {
+      const direction = button.dataset.dir;
+      button.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        pressed.add(`arrow${direction}`);
+        button.setPointerCapture(event.pointerId);
+      });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => {
+        button.addEventListener(type, () => pressed.delete(`arrow${direction}`));
+      });
+    });
+    loadPersonalRecords();
+    updateProgress();
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
