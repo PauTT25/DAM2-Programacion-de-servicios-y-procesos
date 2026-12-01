@@ -1,0 +1,13 @@
+fecha,producto,unidades,precio_unitario,canal
+2026-02-01,Teclado,2,25.50,Web
+2026-02-01,Raton,3,12.99,Tienda
+2026-02-02,Monitor,1,189.90,Web
+2026-02-02,Auriculares,5,39.95,Web
+2026-02-03,Teclado,4,25.50,Tienda
+2026-02-03,Raton,2,12.99,Web
+2026-02-04,Monitor,1,189.90,Tienda
+2026-02-04,Auriculares,6,39.95,Web
+2026-02-05,Teclado,3,25.50,Web
+2026-02-05,Raton,4,12.99,Tienda
+2026-02-06,Monitor,2,189.90,Web
+2026-02-06,Auriculares,3,39.95,Tienda

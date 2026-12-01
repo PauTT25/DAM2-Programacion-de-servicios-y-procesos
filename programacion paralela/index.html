@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10251f">
+  <title>CSV en paralelo</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, "Segoe UI", sans-serif;
+      color: #17241f;
+      background: #f3f5f0;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body { margin: 0; min-width: 320px; }
+
+    header {
+      padding: 38px max(24px, calc((100% - 1080px) / 2));
+      color: #f4f8f2;
+      background: #10251f;
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      color: #9dd5aa;
+      font-size: .78rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.2rem); }
+    header p:last-child { max-width: 660px; margin: 12px 0 0; color: #c3d1c7; line-height: 1.6; }
+
+    main { width: min(1080px, calc(100% - 40px)); margin: 30px auto 64px; }
+
+    .panel {
+      padding: 24px;
+      border: 1px solid #dfe6dc;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 8px 26px rgb(25 48 36 / 5%);
+    }
+
+    h2 { margin: 0 0 8px; font-size: 1.22rem; }
+    .intro, .hint { color: #65736b; line-height: 1.55; }
+    .intro { margin: 0 0 22px; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(220px, 1.5fr) repeat(2, minmax(145px, .7fr)) auto;
+      align-items: end;
+      gap: 14px;
+    }
+
+    label { display: grid; gap: 7px; font-size: .88rem; font-weight: 650; }
+
+    input, select, button {
+      min-height: 44px;
+      border: 1px solid #cbd6cc;
+      border-radius: 9px;
+      font: inherit;
+    }
+
+    input, select { width: 100%; padding: 9px 11px; background: #fff; }
+    input[type="file"] { padding: 7px; }
+
+    button {
+      padding: 10px 17px;
+      border-color: #1d6547;
+      color: #fff;
+      background: #1d6547;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:hover { background: #174f38; }
+    button:disabled { cursor: wait; opacity: .62; }
+    button.secondary { margin-top: 16px; border-color: #cbd6cc; color: #244b38; background: #f7faf6; }
+
+    .hint { margin: 16px 0 0; font-size: .86rem; }
+    .status { min-height: 24px; margin: 20px 0 0; color: #315a43; font-weight: 650; }
+    .status.error { color: #a3342b; }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 22px 0;
+    }
+
+    .metric { padding: 16px; border-radius: 11px; background: #f2f7f1; }
+    .metric span { display: block; color: #65736b; font-size: .82rem; }
+    .metric strong { display: block; margin-top: 5px; font-size: 1.35rem; }
+    .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+
+    .column-card { padding: 18px; border: 1px solid #e1e8df; border-radius: 12px; }
+    .column-card h3 { overflow-wrap: anywhere; margin: 0 0 12px; font-size: 1.04rem; }
+    .badge { display: inline-block; margin-bottom: 12px; padding: 4px 8px; border-radius: 999px; color: #24583d; background: #e6f4e8; font-size: .76rem; font-weight: 700; }
+    .column-card dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px 12px; margin: 0; font-size: .88rem; }
+    .column-card dt { color: #65736b; }
+    .column-card dd { overflow-wrap: anywhere; margin: 0; font-weight: 600; }
+    [hidden] { display: none !important; }
+
+    @media (max-width: 760px) {
+      .controls { grid-template-columns: 1fr 1fr; }
+      .controls label:first-child { grid-column: 1 / -1; }
+      .controls button { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 520px) {
+      header { padding-top: 30px; padding-bottom: 30px; }
+      main { width: min(100% - 24px, 1080px); margin-top: 16px; }
+      .panel { padding: 18px; }
+      .controls, .summary { grid-template-columns: 1fr; }
+      .controls label:first-child, .controls button { grid-column: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Programación de servicios y procesos · 0490</p>
+    <h1>CSV en paralelo</h1>
+    <p>Analiza archivos CSV repartiendo el trabajo entre varios Web Workers. Cada worker procesa una parte de las filas y el proceso principal combina los resultados.</p>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="config-title">
+      <h2 id="config-title">Configura el análisis</h2>
+      <p class="intro">Selecciona un CSV para obtener estadísticas numéricas y los valores más frecuentes de cada columna.</p>
+      <div class="controls">
+        <label for="csv-file">Archivo CSV
+          <input id="csv-file" type="file" accept=".csv,text/csv">
+        </label>
+        <label for="delimiter">Separador
+          <select id="delimiter">
+            <option value="auto">Detectar automáticamente</option>
+            <option value=",">Coma (,)</option>
+            <option value=";">Punto y coma (;)</option>
+            <option value="&#9;">Tabulador</option>
+          </select>
+        </label>
+        <label for="worker-count">Workers
+          <select id="worker-count" aria-describedby="worker-hint"></select>
+        </label>
+        <button id="analyze" type="button">Analizar CSV</button>
+      </div>
+      <p id="worker-hint" class="hint">Las filas se distribuyen en partes equilibradas. El archivo se procesa en tu navegador y no se envía a ningún servidor.</p>
+      <p id="status" class="status" role="status" aria-live="polite">Selecciona un archivo para empezar o <a href="ejemplo.csv" download>descarga el CSV de ejemplo</a>.</p>
+    </section>
+
+    <section id="output" class="panel" aria-labelledby="results-title" hidden style="margin-top:20px">
+      <h2 id="results-title">Resultados</h2>
+      <div id="summary" class="summary"></div>
+      <div id="results" class="results"></div>
+    </section>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>
