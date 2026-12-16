@@ -12,27 +12,81 @@ import websockets
 HOST = '0.0.0.0'
 HTTP_PORT = 8000
 WEBSOCKET_PORT = 8765
-WORLD = [
-'########################',
-'#....T.............T...#',
-'#..TTT.....~~~~...TT...#',
-'#..........~~~~........#',
-'#.....####.............#',
-'#.....#..#......TT.....#',
-'#.....#..#.............#',
-'#.....####.....~~~~....#',
-'#..............~~~~....#',
-'#..TT..................#',
-'#...........TT.........#',
-'#....~~~~..............#',
-'#....~~~~.......TT.....#',
-'#......................#',
-'#.......TT.............#',
-'#......................#',
-'########################',
-]
+MAPS = {
+    'bosque': {
+        'name': 'Bosque Esmeralda',
+        'world': [
+            '########################',
+            '#....T.............T...#',
+            '#..TTT.....~~~~...TT...#',
+            '#..........~~~~........#',
+            '#.....####.............#',
+            '#.....#..#......TT.....#',
+            '#.....#..#.............#',
+            '#.....####.....~~~~....#',
+            '#..............~~~~....#',
+            '#..TT..................#',
+            '#...........TT.........#',
+            '#....~~~~..............#',
+            '#....~~~~.......TT.....#',
+            '#......................#',
+            '#.......TT.............#',
+            '#......................#',
+            '########################',
+        ],
+    },
+    'desierto': {
+        'name': 'Desierto Dorado',
+        'world': [
+            '########################',
+            '#......................#',
+            '#..C.....C........C....#',
+            '#................####..#',
+            '#....####..........#...#',
+            '#....#..#...C......#...#',
+            '#....#..#..........#...#',
+            '#..C.#..#.....~~~~.....#',
+            '#....####.....~~~~.....#',
+            '#..........C..~~~~..C..#',
+            '#.............~~~~.....#',
+            '#...............####...#',
+            '#...~~~~...............#',
+            '#...~~~~..C............#',
+            '#..............C....C..#',
+            '#......................#',
+            '########################',
+        ],
+    },
+    'nieve': {
+        'name': 'Cumbres Heladas',
+        'world': [
+            '########################',
+            '#......................#',
+            '#..T.T.................#',
+            '#......T......~~~~~~...#',
+            '#.............~~~~~~...#',
+            '#..T......###.~~~~~~...#',
+            '#....T...#.......~~~~..#',
+            '#......T.#.......~~~~..#',
+            '#........#..#....~~~~..#',
+            '#...T.......#..........#',
+            '#.......T..............#',
+            '#...~~~~~..........T...#',
+            '#...~~~~~..T....T......#',
+            '#...~~~~~....T.......T.#',
+            '#.....#####............#',
+            '#..T...T...............#',
+            '########################',
+        ],
+    },
+}
+WORLDS = {
+    map_id: [list(row) for row in map_data['world']]
+    for map_id, map_data in MAPS.items()
+}
 players = {}
 connections = {}
+player_maps = {}
 chat_times = {}
 player_relics = {}
 run_started_at = {}
@@ -41,19 +95,28 @@ finished_players = set()
 last_relic_move = {}
 last_dash_at = {}
 COLORS = ['#f97373', '#60a5fa', '#fbbf24', '#c084fc', '#34d399', '#fb923c']
-FLOOR_CELLS = [(x + .5, y + .5) for y, row in enumerate(WORLD) for x, tile in enumerate(row) if tile == '.']
-FLOOR_CELL_SET = set(FLOOR_CELLS)
 RELIC_COUNT = 8
 RELIC_MOVE_INTERVAL = 0.8
 DASH_COOLDOWN = 3.0
 
-def valid(x, y):
-    tx, ty = int(x), int(y)
-    return 0 <= ty < len(WORLD) and 0 <= tx < len(WORLD[0]) and WORLD[ty][tx] == '.'
+def floor_cells(map_id):
+    return [
+        (x + .5, y + .5)
+        for y, row in enumerate(WORLDS[map_id])
+        for x, tile in enumerate(row)
+        if tile == '.'
+    ]
 
-def spawn():
-    cells = [(x + .5, y + .5) for y, row in enumerate(WORLD) for x, tile in enumerate(row) if tile == '.']
-    return random.choice(cells)
+def valid(map_id, x, y):
+    tx, ty = int(x), int(y)
+    world = WORLDS[map_id]
+    return 0 <= ty < len(world) and 0 <= tx < len(world[0]) and world[ty][tx] == '.'
+
+def spawn(map_id):
+    return random.choice(floor_cells(map_id))
+
+def map_snapshot(map_id):
+    return [''.join(row) for row in WORLDS[map_id]]
 
 async def broadcast():
     if not connections:
@@ -63,6 +126,8 @@ async def broadcast():
     async def send_state(pid, ws):
         state_players = []
         for player_id, player in players.items():
+            if player_maps[player_id] != player_maps[pid]:
+                continue
             state_player = {
                 key: value for key, value in player.items()
                 if key not in ('started_at', 'finished_at')
@@ -77,6 +142,7 @@ async def broadcast():
             'type': 'state',
             'players': state_players,
             'relics': player_relics[pid],
+            'map': map_snapshot(player_maps[pid]),
         }, ensure_ascii=False)
         await ws.send(data)
 
@@ -86,6 +152,8 @@ async def broadcast():
     )
 
 def move_relics(pid):
+    map_id = player_maps[pid]
+    floor_cell_set = set(floor_cells(map_id))
     occupied = {(relic['x'], relic['y']) for relic in player_relics[pid]}
     moved = False
     for relic in player_relics[pid]:
@@ -95,7 +163,7 @@ def move_relics(pid):
         candidates = [
             (x + dx + .5, y + dy + .5)
             for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0))
-            if (x + dx + .5, y + dy + .5) in FLOOR_CELL_SET
+            if (x + dx + .5, y + dy + .5) in floor_cell_set
             and (x + dx + .5, y + dy + .5) not in occupied
         ]
         if candidates:
@@ -104,14 +172,29 @@ def move_relics(pid):
         occupied.add((relic['x'], relic['y']))
     return moved
 
-def move_player(pid, direction, distance):
+def move_player(pid, direction, distance, can_break=False):
     player = players[pid]
+    map_id = player_maps[pid]
+    world = WORLDS[map_id]
     dx, dy = {'up': (0, -1), 'down': (0, 1), 'left': (-1, 0), 'right': (1, 0)}[direction]
     steps = max(1, round(distance / .13))
     for _ in range(steps):
         nx, ny = player['x'] + dx * .13, player['y'] + dy * .13
-        if not valid(nx, player['y']) or not valid(player['x'], ny):
-            break
+        if not valid(map_id, nx, player['y']) or not valid(map_id, player['x'], ny):
+            if can_break:
+                obstacle_x, obstacle_y = int(nx), int(ny)
+                if (
+                    0 < obstacle_y < len(world) - 1
+                    and 0 < obstacle_x < len(world[0]) - 1
+                    and world[obstacle_y][obstacle_x] in ('#', 'T', 'C', 'R')
+                ):
+                    world[obstacle_y][obstacle_x] = '.'
+                else:
+                    break
+                if not valid(map_id, nx, player['y']) or not valid(map_id, player['x'], ny):
+                    break
+            else:
+                break
         player['x'], player['y'] = nx, ny
     player['direction'] = direction
     collected = [
@@ -144,23 +227,40 @@ async def game_loop():
 
 async def broadcast_chat(message):
     data = json.dumps({'type': 'chat', 'message': message}, ensure_ascii=False)
-    await asyncio.gather(*(ws.send(data) for ws in list(connections.values())), return_exceptions=True)
+    map_id = message['map_id']
+    await asyncio.gather(*(
+        ws.send(data)
+        for pid, ws in list(connections.items())
+        if player_maps[pid] == map_id
+    ), return_exceptions=True)
 
 async def handler(ws):
     pid = uuid.uuid4().hex[:8]
-    x, y = spawn()
-    players[pid] = {'id': pid, 'name': 'Aventurero', 'x': x, 'y': y, 'color': random.choice(COLORS), 'direction': 'down', 'score': 0}
-    connections[pid] = ws
-    chat_times[pid] = 0
-    player_relics[pid] = [
-        {'id': str(i), 'x': cell_x, 'y': cell_y}
-        for i, (cell_x, cell_y) in enumerate(random.sample(FLOOR_CELLS, RELIC_COUNT))
-    ]
-    run_started_at[pid] = asyncio.get_running_loop().time()
-    last_relic_move[pid] = run_started_at[pid]
-    last_dash_at[pid] = float('-inf')
     try:
-        await ws.send(json.dumps({'type': 'welcome', 'id': pid, 'map': WORLD, 'relics': player_relics[pid]}))
+        first_message = json.loads(await ws.recv())
+        map_id = first_message.get('map_id') if isinstance(first_message, dict) else None
+        if map_id not in MAPS:
+            map_id = 'bosque'
+        player_maps[pid] = map_id
+        x, y = spawn(map_id)
+        players[pid] = {'id': pid, 'name': 'Aventurero', 'x': x, 'y': y, 'color': random.choice(COLORS), 'direction': 'down', 'score': 0}
+        connections[pid] = ws
+        chat_times[pid] = 0
+        player_relics[pid] = [
+            {'id': str(i), 'x': cell_x, 'y': cell_y}
+            for i, (cell_x, cell_y) in enumerate(random.sample(floor_cells(map_id), RELIC_COUNT))
+        ]
+        run_started_at[pid] = asyncio.get_running_loop().time()
+        last_relic_move[pid] = run_started_at[pid]
+        last_dash_at[pid] = float('-inf')
+        await ws.send(json.dumps({
+            'type': 'welcome',
+            'id': pid,
+            'map_id': map_id,
+            'map_name': MAPS[map_id]['name'],
+            'map': map_snapshot(map_id),
+            'relics': player_relics[pid],
+        }, ensure_ascii=False))
         await broadcast()
         async for raw in ws:
             try:
@@ -190,11 +290,12 @@ async def handler(ws):
                     'name': p['name'],
                     'color': p['color'],
                     'text': text,
+                    'map_id': map_id,
                 })
             elif msg.get('type') == 'restart':
                 player_relics[pid] = [
                     {'id': str(i), 'x': cell_x, 'y': cell_y}
-                    for i, (cell_x, cell_y) in enumerate(random.sample(FLOOR_CELLS, RELIC_COUNT))
+                    for i, (cell_x, cell_y) in enumerate(random.sample(floor_cells(map_id), RELIC_COUNT))
                 ]
                 p['score'] = 0
                 run_started_at[pid] = asyncio.get_running_loop().time()
@@ -218,13 +319,14 @@ async def handler(ws):
                 if now - last_dash_at[pid] < DASH_COOLDOWN:
                     continue
                 last_dash_at[pid] = now
-                move_player(pid, p['direction'], .65)
+                move_player(pid, p['direction'], .65, can_break=True)
                 await broadcast()
     except websockets.ConnectionClosed:
         pass
     finally:
         connections.pop(pid, None)
         players.pop(pid, None)
+        player_maps.pop(pid, None)
         chat_times.pop(pid, None)
         player_relics.pop(pid, None)
         run_started_at.pop(pid, None)

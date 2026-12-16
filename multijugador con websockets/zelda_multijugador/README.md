@@ -15,7 +15,8 @@ El programa sirve la página web y el WebSocket desde el mismo proceso. Abre `ht
 
 ## Funciones
 
-- Movimiento multijugador en tiempo real con teclado o controles táctiles; el servidor comprueba los obstáculos. La barra espaciadora hace un dash hacia delante, con 3 segundos de espera entre usos.
+- Selección antes de jugar entre tres mapas: Bosque Esmeralda, Desierto Dorado y Cumbres Heladas. Cada mapa tiene su propio espacio multijugador y chat.
+- Movimiento multijugador en tiempo real con teclado o controles táctiles; el servidor comprueba los obstáculos. La barra espaciadora hace un dash hacia delante, con 3 segundos de espera entre usos, y rompe los árboles, cactus y rocas interiores que encuentra.
 - Cada jugador tiene sus propias ocho reliquias y un cronómetro; termina la partida al reunirlas todas.
 - A partir del segundo 12, las reliquias se desplazan por el mapa cada cierto tiempo.
 - Récord personal con los cinco mejores tiempos, guardados en el navegador para cada nombre de jugador.
@@ -24,7 +25,7 @@ El programa sirve la página web y el WebSocket desde el mismo proceso. Abre `ht
 
 ## Comunicación
 
-El servidor HTTP escucha en el puerto `8000` y el WebSocket en `8765`. El cliente envía mensajes JSON `name`, `move`, `dash`, `chat` y `restart`; el servidor responde con `welcome` y difunde el estado (`state`) y los mensajes (`chat`). La posición, el cronómetro y las reliquias de cada partida se validan en el servidor. Los récords personales se guardan en el almacenamiento local del navegador.
+El servidor HTTP escucha en el puerto `8000` y el WebSocket en `8765`. El cliente envía primero `join` con el `map_id` seleccionado y después mensajes JSON `name`, `move`, `dash`, `chat` y `restart`; el servidor responde con `welcome` y difunde el estado (`state`) y los mensajes (`chat`) a los jugadores de ese mapa. La posición, el cronómetro y las reliquias de cada partida se validan en el servidor. Los récords personales se guardan en el almacenamiento local del navegador.
 
 Para publicar detrás de HTTPS, configura un proxy inverso con WebSocket seguro (`wss://`) y adapta el host/puerto de conexión del cliente.
 

@@ -72,6 +72,14 @@
     .game-heading h2 { margin: 0; font-size: 14px; font-weight: 750; }
     .game-heading p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
     .world-tag { padding: 6px 9px; color: #d3e8b3; border: 1px solid #c4f0782c; border-radius: 999px; background: #c4f0780e; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .map-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 15px 13px; }
+    .map-option { min-width: 0; padding: 10px 11px; border: 1px solid var(--line); border-radius: 10px; background: #111b14; color: #dce8d3; text-align: left; cursor: pointer; transition: border-color .18s, background .18s, transform .18s; }
+    .map-option:hover:not(:disabled) { border-color: #9dc85e88; transform: translateY(-1px); }
+    .map-option[aria-pressed="true"] { border-color: #b6e675; background: linear-gradient(135deg, #31452b, #1d2b20); box-shadow: inset 0 0 0 1px #b6e67525; }
+    .map-option:disabled { cursor: default; opacity: .8; }
+    .map-option strong, .map-option span { display: block; }
+    .map-option strong { overflow: hidden; margin-bottom: 4px; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .map-option span { color: var(--muted); font-size: 9px; line-height: 1.4; }
     .canvas-wrap { padding: 0 12px 12px; }
     .canvas-stage { position: relative; }
     canvas {
@@ -140,6 +148,7 @@
       .name-input { width: 100%; }
       .connection { grid-column: 1 / -1; min-height: 19px; }
       .layout { grid-template-columns: 1fr; }
+      .map-picker { padding-right: 12px; padding-left: 12px; }
       aside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .quest-card, .chat-card { grid-column: 1 / -1; }
       .touch { display: grid; }
@@ -173,8 +182,19 @@
     <div class="layout">
       <section class="game-panel" aria-label="Zona de juego">
         <div class="game-heading">
-          <div><h2>EL BOSQUE ESMERALDA</h2><p>Un mundo compartido, una misión para todos.</p></div>
+          <div><h2 id="map-title">EL BOSQUE ESMERALDA</h2><p>Un mundo compartido, una misión para todos.</p></div>
           <span class="world-tag">✦ EXPLORACIÓN</span>
+        </div>
+        <div class="map-picker" role="group" aria-label="Selecciona un mapa antes de entrar">
+          <button class="map-option" type="button" data-map="bosque" aria-pressed="true">
+            <strong>🌿 Bosque Esmeralda</strong><span>Senderos, arboledas y lagunas</span>
+          </button>
+          <button class="map-option" type="button" data-map="desierto" aria-pressed="false">
+            <strong>🌵 Desierto Dorado</strong><span>Dunas, cactus y oasis</span>
+          </button>
+          <button class="map-option" type="button" data-map="nieve" aria-pressed="false">
+            <strong>❄️ Cumbres Heladas</strong><span>Bosques nevados y lagos helados</span>
+          </button>
         </div>
         <div class="canvas-wrap">
           <div class="canvas-stage">
@@ -182,8 +202,8 @@
             <div id="canvas-overlay" class="canvas-overlay">
               <div class="overlay-card">
                 <div class="overlay-icon" aria-hidden="true">✦</div>
-                <h3 id="overlay-title">El bosque te espera</h3>
-                <p id="overlay-description">Pulsa «Entrar al mundo» para empezar tu partida y explorar el mapa.</p>
+                <h3 id="overlay-title">Elige tu mapa</h3>
+                <p id="overlay-description">Selecciona uno de los tres mundos y pulsa «Entrar al mundo» para empezar.</p>
               </div>
             </div>
           </div>
@@ -214,7 +234,7 @@
         </section>
 
         <section class="card chat-card">
-          <div class="card-title"><h2>💬 Chat del bosque</h2><span class="count-badge">EN VIVO</span></div>
+          <div class="card-title"><h2>💬 Chat del mundo</h2><span class="count-badge">EN VIVO</span></div>
           <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Mensajes del chat">
             <p id="chat-empty" class="chat-empty">Conecta para hablar con el grupo.</p>
           </div>
@@ -240,8 +260,14 @@
     const ctx = canvas.getContext('2d');
     const TILE = 32;
     const TOTAL_RELICS = 8;
+    const MAP_INFO = {
+      bosque: { name: 'Bosque Esmeralda' },
+      desierto: { name: 'Desierto Dorado' },
+      nieve: { name: 'Cumbres Heladas' }
+    };
     let socket = null;
     let myId = null;
+    let selectedMapId = 'bosque';
     let world = [];
     let players = [];
     let relics = null;
@@ -254,12 +280,29 @@
     let runFinished = false;
     let personalRecords = [];
     let intentionalDisconnect = false;
+    let incompatibleServer = false;
     let noticeTimeout;
 
     const status = document.getElementById('status');
     const connection = document.getElementById('connection');
     const connectButton = document.getElementById('connect');
     const chatInput = document.getElementById('chat-input');
+
+    function selectMap(mapId) {
+      if (!MAP_INFO[mapId]) return;
+      selectedMapId = mapId;
+      document.querySelectorAll('[data-map]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.map === mapId));
+      });
+      document.getElementById('map-title').textContent = MAP_INFO[mapId].name.toLocaleUpperCase('es');
+      canvas.setAttribute('aria-label', `Mapa de ${MAP_INFO[mapId].name} multijugador`);
+    }
+
+    function setMapPickerEnabled(enabled) {
+      document.querySelectorAll('[data-map]').forEach(button => {
+        button.disabled = !enabled;
+      });
+    }
 
     function setConnection(state, text) {
       connection.dataset.state = state;
@@ -336,15 +379,19 @@
       socket = connectionSocket;
       setConnection('connecting', 'Conectando…');
       connectButton.textContent = 'Cancelar';
+      setMapPickerEnabled(false);
       connectionSocket.onopen = () => {
         if (socket !== connectionSocket) return;
         opened = true;
         setConnection('connected', 'Conectado');
         connectButton.textContent = 'Salir del mundo';
+        send({ type: 'join', map_id: selectedMapId });
         send({ type: 'name', name: document.getElementById('name').value });
       };
       connectionSocket.onclose = () => {
         if (socket !== connectionSocket) return;
+        const serverWasIncompatible = incompatibleServer;
+        incompatibleServer = false;
         socket = null;
         myId = null;
         players = [];
@@ -356,13 +403,16 @@
         updateProgress();
         setConnection(opened || intentionalDisconnect ? 'disconnected' : 'error', opened || intentionalDisconnect ? 'Desconectado' : 'Servidor no disponible');
         connectButton.textContent = 'Entrar al mundo';
+        setMapPickerEnabled(true);
         document.getElementById('run-label').textContent = 'Tiempo de partida';
         document.getElementById('restart').classList.remove('visible');
         document.getElementById('canvas-overlay').hidden = false;
-        document.getElementById('overlay-title').textContent = 'El bosque te espera';
-        document.getElementById('overlay-description').textContent = opened || intentionalDisconnect
-          ? 'Pulsa «Entrar al mundo» para empezar una nueva partida.'
-          : 'Inicia el servidor con «py servidor.py» y abre http://localhost:8000.';
+        document.getElementById('overlay-title').textContent = serverWasIncompatible ? 'Reinicia el servidor' : 'Elige tu mapa';
+        document.getElementById('overlay-description').textContent = serverWasIncompatible
+          ? 'El servidor activo no reconoce el mapa seleccionado. Cierra su terminal y vuelve a iniciar servidor.py.'
+          : opened || intentionalDisconnect
+            ? 'Selecciona uno de los tres mundos y pulsa «Entrar al mundo» para empezar.'
+            : 'Inicia el servidor con «py servidor.py» y abre http://localhost:8000.';
         if (!opened && !intentionalDisconnect) {
           showNotice('No hay servidor activo. Ejecuta «py servidor.py» desde la carpeta del juego.');
         }
@@ -381,6 +431,11 @@
           return;
         }
         if (message.type === 'welcome') {
+          if (message.map_id !== selectedMapId) {
+            incompatibleServer = true;
+            connectionSocket.close();
+            return;
+          }
           myId = message.id;
           lastDashAt = -Infinity;
           world = message.map;
@@ -388,6 +443,7 @@
           document.getElementById('canvas-overlay').hidden = true;
           updateProgress();
         } else if (message.type === 'state') {
+          if (message.map) world = message.map;
           updatePlayers(message.players || []);
           relics = message.relics || [];
           const myPlayer = players.find(player => player.id === myId);
@@ -415,6 +471,9 @@
       };
     }
 
+    document.querySelectorAll('[data-map]').forEach(button => {
+      button.addEventListener('click', () => selectMap(button.dataset.map));
+    });
     connectButton.addEventListener('click', connect);
     document.getElementById('restart').addEventListener('click', () => {
       if (send({ type: 'restart' })) {
@@ -548,35 +607,49 @@
     function tile(x, y, type, time) {
       const px = x * TILE, py = y * TILE;
       const shade = (x * 17 + y * 29) % 7;
-      ctx.fillStyle = shade < 2 ? '#527d3e' : '#5a8746';
+      const desert = selectedMapId === 'desierto';
+      const snow = selectedMapId === 'nieve';
+      ctx.fillStyle = desert
+        ? (shade < 2 ? '#c59a52' : '#d5ad68')
+        : snow
+          ? (shade < 2 ? '#b7d2dc' : '#c9e0e5')
+          : (shade < 2 ? '#527d3e' : '#5a8746');
       ctx.fillRect(px, py, TILE, TILE);
-      ctx.fillStyle = '#739b52';
+      ctx.fillStyle = desert ? '#e2c47e' : snow ? '#e6f4f2' : '#739b52';
       ctx.fillRect(px + 4 + (shade % 3) * 5, py + 8, 3, 3);
       ctx.fillRect(px + 22 - (shade % 3) * 3, py + 24, 2, 2);
       if (type === '~') {
-        ctx.fillStyle = '#387da1';
+        ctx.fillStyle = desert ? '#318eaa' : snow ? '#80b8ce' : '#387da1';
         ctx.fillRect(px, py, TILE, TILE);
-        ctx.fillStyle = '#6bb6c6';
+        ctx.fillStyle = desert ? '#8bd0cb' : snow ? '#ddf7ff' : '#6bb6c6';
         ctx.fillRect(px + 5, py + 9 + Math.sin(time / 420 + x) * 2, 15, 2);
         ctx.fillRect(px + 13, py + 22, 12, 2);
       } else if (type === '#') {
-        ctx.fillStyle = '#817968';
+        ctx.fillStyle = desert ? '#9a7048' : snow ? '#829ba5' : '#817968';
         ctx.fillRect(px + 1, py + 1, 30, 30);
-        ctx.fillStyle = '#afa18a';
+        ctx.fillStyle = desert ? '#d0a873' : snow ? '#d9eaf0' : '#afa18a';
         ctx.fillRect(px + 3, py + 3, 26, 6);
-        ctx.fillStyle = '#6b655c';
+        ctx.fillStyle = desert ? '#795638' : snow ? '#637d88' : '#6b655c';
         ctx.fillRect(px + 4, py + 17, 24, 2);
       } else if (type === 'T') {
-        ctx.fillStyle = '#513c29';
+        ctx.fillStyle = snow ? '#e8f4f2' : '#513c29';
         ctx.fillRect(px + 13, py + 17, 7, 13);
-        ctx.fillStyle = '#224d2f';
+        ctx.fillStyle = snow ? '#456c78' : '#224d2f';
         ctx.beginPath();
         ctx.arc(px + 16, py + 13, 14, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#367a42';
+        ctx.fillStyle = snow ? '#91bdc5' : '#367a42';
         ctx.beginPath();
         ctx.arc(px + 12, py + 9, 10, 0, Math.PI * 2);
         ctx.fill();
+      } else if (type === 'C') {
+        ctx.fillStyle = '#397744';
+        ctx.fillRect(px + 13, py + 7, 7, 24);
+        ctx.fillRect(px + 7, py + 13, 6, 12);
+        ctx.fillRect(px + 20, py + 16, 6, 11);
+        ctx.fillStyle = '#a8cf72';
+        ctx.fillRect(px + 15, py + 9, 2, 4);
+        ctx.fillRect(px + 8, py + 15, 2, 3);
       }
     }
 
